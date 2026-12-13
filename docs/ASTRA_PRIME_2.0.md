@@ -36,7 +36,7 @@ All `/astra/tasks` endpoints require the same authenticated session as the rest 
 - `POST /astra/tasks/{task_id}/pause`: request a cooperative pause at the next step boundary.
 - `POST /astra/tasks/{task_id}/resume`: resume a paused or failed task from its saved plan and checkpoints; a running task can be reclaimed only after its checkpoint has been stale for at least 15 minutes.
 
-Task databases are created under the authenticated user's workspace, not in a shared global database. The workspace storage backend is responsible for persistence and synchronization.
+Task databases are created under the authenticated user's workspace, not in a shared global database. SQLite uses single-file rollback journaling so workspace/object-store synchronization does not depend on separately syncing WAL sidecar files. The workspace storage backend is responsible for persistence and synchronization.
 
 ## Tool and execution policy
 
