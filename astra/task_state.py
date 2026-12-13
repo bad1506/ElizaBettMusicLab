@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -34,7 +35,7 @@ class TaskStateStore:
     def __init__(self, database: str | Path = "data/astra_tasks.sqlite3") -> None:
         self.database = str(database)
         Path(self.database).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with self._session() as db:
             db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS astra_tasks (
@@ -59,7 +60,20 @@ class TaskStateStore:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=30000")
+        db.execute("PRAGMA synchronous=FULL")
         return db
+
+    @contextmanager
+    def _session(self):
+        db = self._connect()
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def create(self, goal: str) -> TaskRecord:
         if not isinstance(goal, str) or not goal.strip():
@@ -76,7 +90,7 @@ class TaskStateStore:
             created_at=now,
             updated_at=now,
         )
-        with self._connect() as db:
+        with self._session() as db:
             db.execute(
                 """INSERT INTO astra_tasks
                 (id, goal, status, plan_json, current_step, result_json, error, created_at, updated_at)
@@ -86,7 +100,7 @@ class TaskStateStore:
         return record
 
     def get(self, task_id: str) -> TaskRecord:
-        with self._connect() as db:
+        with self._session() as db:
             row = db.execute("SELECT * FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None:
             raise KeyError(f"Unknown ASTRA task: {task_id}")
@@ -96,7 +110,7 @@ class TaskStateStore:
         limit = max(1, min(int(limit), 100))
         if status is not None and status not in self.STATUSES:
             raise ValueError("Invalid task status")
-        with self._connect() as db:
+        with self._session() as db:
             if status:
                 rows = db.execute(
                     "SELECT * FROM astra_tasks WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
@@ -126,7 +140,7 @@ class TaskStateStore:
                 columns[key] = value
         columns["updated_at"] = _now()
         assignments = ", ".join(f"{key} = ?" for key in columns)
-        with self._connect() as db:
+        with self._session() as db:
             cursor = db.execute(
                 f"UPDATE astra_tasks SET {assignments} WHERE id = ?",
                 (*columns.values(), task_id),
