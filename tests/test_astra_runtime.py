@@ -292,3 +292,14 @@ def test_task_runtime_records_audit_events(tmp_path):
     assert "task.step_selected" in names
     assert "step.completed" in names
     assert names[-1] == "task.status_changed"
+
+def test_planning_failure_is_persisted_as_failed_task(tmp_path):
+    provider = FakeProvider(plan={"goal": "broken", "steps": []})
+    state = TaskStateStore(tmp_path / "tasks.sqlite3")
+    runtime = AstraTaskRuntime(state=state, provider=provider)
+
+    task = runtime.submit("Create a plan")
+
+    assert task.status == "failed"
+    assert task.error
+    assert any(event["event"] == "task.planning_failed" for event in state.list_events(task.id))
