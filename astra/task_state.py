@@ -53,6 +53,18 @@ class TaskStateStore:
             )
             db.execute("CREATE INDEX IF NOT EXISTS idx_astra_tasks_status ON astra_tasks(status)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_astra_tasks_updated ON astra_tasks(updated_at DESC)")
+            db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS astra_task_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES astra_tasks(id) ON DELETE CASCADE,
+                    event TEXT NOT NULL,
+                    details_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            db.execute("CREATE INDEX IF NOT EXISTS idx_astra_task_events_task ON astra_task_events(task_id, id)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database, timeout=30)
@@ -97,6 +109,10 @@ class TaskStateStore:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (record.id, record.goal, record.status, "{}", None, None, None, now, now),
             )
+            db.execute(
+                "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                (record.id, "task.created", json.dumps({"status": "queued"}), now),
+            )
         return record
 
     def get(self, task_id: str) -> TaskRecord:
@@ -132,9 +148,14 @@ class TaskStateStore:
                 raise KeyError(f"Unknown ASTRA task: {task_id}")
             if row["status"] != "running":
                 raise ValueError(f"Task can only be paused while running, current status: {row['status']}")
+            now = _now()
             db.execute(
                 "UPDATE astra_tasks SET status = ?, updated_at = ? WHERE id = ?",
-                ("paused", _now(), task_id),
+                ("paused", now, task_id),
+            )
+            db.execute(
+                "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                (task_id, "task.paused", json.dumps({"from": row["status"]}), now),
             )
         return self.get(task_id)
 
@@ -161,11 +182,54 @@ class TaskStateStore:
                     resumable = False
             if not resumable:
                 raise ValueError(f"Task cannot be resumed from status: {status}")
+            now = _now()
             db.execute(
                 "UPDATE astra_tasks SET status = ?, error = NULL, updated_at = ? WHERE id = ?",
-                ("running", _now(), task_id),
+                ("running", now, task_id),
+            )
+            db.execute(
+                "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                (task_id, "task.resumed", json.dumps({"from": status}), now),
             )
         return self.get(task_id)
+
+    def record_event(self, task_id: str, event: str, details: dict[str, Any] | None = None) -> None:
+        if not isinstance(event, str) or not event.strip() or len(event) > 80:
+            raise ValueError("Invalid task event name")
+        payload = details or {}
+        if not isinstance(payload, dict):
+            raise ValueError("Task event details must be an object")
+        serialized = json.dumps(payload, ensure_ascii=False, default=str)
+        if len(serialized) > 4000:
+            raise ValueError("Task event details are too large")
+        with self._session() as db:
+            exists = db.execute("SELECT 1 FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
+            if exists is None:
+                raise KeyError(f"Unknown ASTRA task: {task_id}")
+            db.execute(
+                "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                (task_id, event.strip(), serialized, _now()),
+            )
+
+    def list_events(self, task_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with self._session() as db:
+            exists = db.execute("SELECT 1 FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
+            if exists is None:
+                raise KeyError(f"Unknown ASTRA task: {task_id}")
+            rows = db.execute(
+                "SELECT id, event, details_json, created_at FROM astra_task_events WHERE task_id = ? ORDER BY id DESC LIMIT ?",
+                (task_id, limit),
+            ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "event": row["event"],
+                "details": json.loads(row["details_json"]),
+                "created_at": row["created_at"],
+            }
+            for row in reversed(rows)
+        ]
 
     def update(self, task_id: str, **changes: Any) -> TaskRecord:
         allowed = {"status", "plan", "current_step", "result", "error"}
@@ -185,12 +249,35 @@ class TaskStateStore:
         columns["updated_at"] = _now()
         assignments = ", ".join(f"{key} = ?" for key in columns)
         with self._session() as db:
+            previous = db.execute("SELECT status FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
+            if previous is None:
+                raise KeyError(f"Unknown ASTRA task: {task_id}")
             cursor = db.execute(
                 f"UPDATE astra_tasks SET {assignments} WHERE id = ?",
                 (*columns.values(), task_id),
             )
             if cursor.rowcount == 0:
                 raise KeyError(f"Unknown ASTRA task: {task_id}")
+            if "status" in changes and changes["status"] != previous["status"]:
+                db.execute(
+                    "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                    (
+                        task_id,
+                        "task.status_changed",
+                        json.dumps({"from": previous["status"], "to": changes["status"]}),
+                        columns["updated_at"],
+                    ),
+                )
+            if "current_step" in changes and changes["current_step"]:
+                db.execute(
+                    "INSERT INTO astra_task_events (task_id, event, details_json, created_at) VALUES (?, ?, ?, ?)",
+                    (
+                        task_id,
+                        "task.step_selected",
+                        json.dumps({"step_id": changes["current_step"]}),
+                        columns["updated_at"],
+                    ),
+                )
         return self.get(task_id)
 
     @staticmethod
