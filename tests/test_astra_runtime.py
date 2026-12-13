@@ -171,3 +171,24 @@ def test_orchestrator_pauses_at_checkpoint_and_resumes(tmp_path):
     completed = runner.resume(paused.id)
     assert completed.status == "completed"
     assert executed == ["step_1", "step_2"]
+
+def test_task_resume_claim_rejects_fresh_running_task(tmp_path):
+    store = TaskStateStore(tmp_path / "tasks.sqlite3")
+    task = store.create("still running")
+    store.update(
+        task.id,
+        status="running",
+        plan={
+            "goal": "still running",
+            "steps": [{
+                "id": "step_1",
+                "title": "Work",
+                "instructions": "Do work",
+                "depends_on": [],
+                "success_criteria": ["done"],
+            }],
+            "execution": {},
+        },
+    )
+    with pytest.raises(ValueError, match="cannot be resumed"):
+        store.claim_for_resume(task.id)
