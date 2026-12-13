@@ -9,6 +9,7 @@ from typing import Any
 
 from .prompts_chat import search as search_prompts
 from .providers.openai_provider import OpenAIProvider
+from .providers.astra_provider import AstraAgentProvider
 from .skill_loader import load as load_skill
 from .tools.base import ToolError
 from .tools.registry import execute_tool, get_tool_specs
@@ -25,7 +26,7 @@ class AgentError(RuntimeError):
     """Безопасная ошибка уровня agent runtime."""
 
 
-_PROVIDERS = {"openai": OpenAIProvider(), "openai+prompts.chat": OpenAIProvider()}
+_PROVIDERS = {"openai": OpenAIProvider(), "openai+prompts.chat": OpenAIProvider(), "astra": AstraAgentProvider()}
 
 
 def _registry() -> dict[str, Any]:
