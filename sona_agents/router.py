@@ -64,6 +64,7 @@ class AgentRouter:
             prompt_hits = search_prompts(request.message, limit=2)
         except Exception:
             prompt_hits = []
+        response_agent = requested_agent or "sona-assistant"
         prompt_refs = [
             {
                 "id": str(item.get("id") or ""),
@@ -104,7 +105,7 @@ class AgentRouter:
             )
             latency_ms = int((time.monotonic() - started) * 1000)
             log_agent_call(
-                agent=str(requested_agent or agent_name),
+                agent=response_agent,
                 skill=skill_name,
                 ok=True,
                 latency_ms=latency_ms,
@@ -116,7 +117,7 @@ class AgentRouter:
             )
             return AgentResponse(
                 answer=result["answer"],
-                agent=str(requested_agent or agent_name),
+                agent=response_agent,
                 skill=skill_name,
                 prompt_refs=prompt_refs,
                 metadata={
@@ -129,7 +130,7 @@ class AgentRouter:
         except AgentError as exc:
             latency_ms = int((time.monotonic() - started) * 1000)
             log_agent_call(
-                agent=str(requested_agent or agent_name),
+                agent=response_agent,
                 skill=skill_name,
                 ok=False,
                 latency_ms=latency_ms,
