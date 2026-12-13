@@ -140,7 +140,7 @@ def _enrich_music_action_timeline(action: dict[str, Any]) -> dict[str, Any]:
     return action
 
 
-def invoke(agent_name: str, message: str, *, history: list[dict[str, str]] | None = None, context: dict[str, Any] | None = None, user_id: str = "anonymous") -> dict[str, Any]:
+def invoke(agent_name: str, message: str, *, history: list[dict[str, str]] | None = None, context: dict[str, Any] | None = None, user_id: str = "anonymous", skill_override: str | None = None) -> dict[str, Any]:
     started = time.perf_counter()
     agents = list_agents()
     spec = agents.get(agent_name)
@@ -153,7 +153,7 @@ def invoke(agent_name: str, message: str, *, history: list[dict[str, str]] | Non
 
     provider_name = str(spec.get("provider") or "openai")
     provider = _provider(provider_name)
-    skill_name = str(spec.get("skill") or "assistant")
+    skill_name = str(skill_override or spec.get("skill") or "assistant")
     skill = load_skill(skill_name)
     tool_names, tool_specs = _configured_tools(spec)
     prompt_sources: list[dict[str, Any]] = []
