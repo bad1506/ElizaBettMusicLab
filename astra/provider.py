@@ -4,6 +4,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from typing import Any
 
 
@@ -53,7 +54,7 @@ class AstraProvider:
         if tools:
             payload["tools"] = tools
         if mode == "DEEP":
-            effort = reasoning_effort or os.getenv("ASTRA_REASONING_EFFORT", "high")
+            effort = reasoning_effort or os.getenv("ASTRA_REASONING_EFFORT", "xhigh")
             if effort not in {"low", "medium", "high", "xhigh", "max"}:
                 raise ValueError("Unsupported ASTRA reasoning effort")
             payload["reasoning"] = {"effort": effort}
@@ -89,7 +90,9 @@ class AstraProvider:
     def retrieve(self, response_id: str) -> dict[str, Any]:
         if not response_id or not response_id.strip():
             raise ValueError("response_id is required")
-        return self._request({}, method="GET", path=f"/responses/{response_id}")
+        if len(response_id) > 200:
+            raise ValueError("response_id is invalid")
+        return self._request({}, method="GET", path=f"/responses/{quote(response_id, safe='')}")
 
     def _request(
         self,
