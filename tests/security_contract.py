@@ -11,6 +11,7 @@ project_manager = (ROOT / "project_manager.py").read_text(encoding="utf-8")
 assert 'os.getenv("ALLOW_LOCAL_UNAUTH", "false")' in security
 assert 'allow_credentials=False' in api
 assert 'X-Telegram-Init-Data' in api
+assert 'request.cookies.get("sona_session", "")' in security
 assert 'security.security_middleware(app)' in api
 assert 'resolve_user_file' in security
 assert 'is_relative_to(root)' in security
