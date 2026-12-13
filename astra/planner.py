@@ -5,7 +5,7 @@ from typing import Any, Protocol
 
 
 class TextGenerator(Protocol):
-    def create(self, *, instructions: str, input: str, mode: str = "DEEP", **kwargs: Any) -> dict[str, Any]: ...
+    def create(self, *, instructions: str, input: str | list[dict[str, Any]], mode: str = "DEEP", **kwargs: Any) -> dict[str, Any]: ...
     def output_text(self, response: dict[str, Any]) -> str: ...
 
 
@@ -14,10 +14,10 @@ class PlanError(ValueError):
 
 
 class AdaptivePlanner:
-    """Creates a bounded, machine-checkable execution plan."""
+    """Builds bounded plans whose tool steps are constrained to an allowlist."""
 
     INSTRUCTIONS = """You are ASTRA's task planner.
-Return only valid JSON with this shape:
+Return only valid JSON:
 {
   "goal": "short restatement",
   "steps": [
@@ -25,24 +25,56 @@ Return only valid JSON with this shape:
       "id": "step_1",
       "title": "short title",
       "instructions": "concrete action",
+      "kind": "reasoning",
+      "tool_name": null,
+      "arguments": {},
       "depends_on": [],
       "success_criteria": ["observable condition"]
     }
   ]
 }
-Create the smallest complete plan. Use 1-12 steps. Dependencies must refer
-to other step IDs. Do not include hidden reasoning or private chain-of-thought.
-Do not request or assume permissions. Mark external approvals as prerequisites
-in the relevant step's success criteria. Every step needs observable criteria."""
+Use kind="reasoning" for analysis or drafting. Use kind="tool" only when one
+of the supplied available_tools directly performs the step. For tool steps,
+tool_name must exactly match an available tool and arguments must be a JSON
+object matching its schema. Never invent tools, tool names, capabilities,
+permissions, external actions, or results. If no supplied tool is appropriate,
+use reasoning and clearly state any limitation. Create the smallest complete
+plan, 1-12 steps. Dependencies must refer to other step IDs. Do not include
+hidden reasoning or private chain-of-thought. Do not request or assume
+permissions. Every step needs observable success criteria."""
 
-    def __init__(self, provider: TextGenerator, *, max_steps: int = 12) -> None:
+    def __init__(
+        self,
+        provider: TextGenerator,
+        *,
+        max_steps: int = 12,
+        allowed_tools: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.provider = provider
         self.max_steps = max(1, min(int(max_steps), 12))
+        self.allowed_tools = {
+            str(item.get("name")): item
+            for item in (allowed_tools or [])
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        }
 
     def plan(self, goal: str) -> dict[str, Any]:
+        if not isinstance(goal, str) or not goal.strip():
+            raise PlanError("Goal must not be empty")
+        request = {
+            "goal": goal.strip()[:12000],
+            "available_tools": [
+                {
+                    "name": name,
+                    "description": str(spec.get("description") or "")[:500],
+                    "parameters": spec.get("parameters") or {},
+                }
+                for name, spec in self.allowed_tools.items()
+            ],
+        }
         response = self.provider.create(
             instructions=self.INSTRUCTIONS,
-            input=f"User goal:\n{goal}",
+            input=json.dumps(request, ensure_ascii=False),
             mode="DEEP",
         )
         raw = self.provider.output_text(response)
@@ -59,30 +91,56 @@ in the relevant step's success criteria. Every step needs observable criteria.""
         if not 1 <= len(steps) <= self.max_steps:
             raise PlanError(f"Plan must contain 1-{self.max_steps} steps")
         ids: set[str] = set()
+        normalized: list[dict[str, Any]] = []
         for step in steps:
             if not isinstance(step, dict):
                 raise PlanError("Each plan step must be an object")
             step_id = step.get("id")
-            if not isinstance(step_id, str) or not step_id.strip() or step_id in ids:
-                raise PlanError("Step IDs must be unique non-empty strings")
+            if not isinstance(step_id, str) or not step_id.strip() or len(step_id) > 80 or step_id in ids:
+                raise PlanError("Step IDs must be unique non-empty strings of at most 80 characters")
             ids.add(step_id)
             for field in ("title", "instructions"):
                 if not isinstance(step.get(field), str) or not step[field].strip():
                     raise PlanError(f"Step {step_id} requires {field}")
-            if not isinstance(step.get("depends_on", []), list):
-                raise PlanError(f"Step {step_id} dependencies must be an array")
-            if not isinstance(step.get("success_criteria"), list) or not step["success_criteria"]:
-                raise PlanError(f"Step {step_id} requires success criteria")
-        for step in steps:
+            if len(step["title"]) > 200 or len(step["instructions"]) > 4000:
+                raise PlanError(f"Step {step_id} exceeds text limits")
             deps = step.get("depends_on", [])
+            if not isinstance(deps, list) or not all(isinstance(dep, str) for dep in deps):
+                raise PlanError(f"Step {step_id} dependencies must be string IDs")
+            criteria = step.get("success_criteria")
+            if not isinstance(criteria, list) or not criteria or not all(isinstance(item, str) and item.strip() for item in criteria):
+                raise PlanError(f"Step {step_id} requires non-empty success criteria")
+            kind = step.get("kind", "reasoning")
+            if kind not in {"reasoning", "tool"}:
+                raise PlanError(f"Step {step_id} has an unsupported kind")
+            tool_name = step.get("tool_name")
+            arguments = step.get("arguments", {})
+            if kind == "tool":
+                if not isinstance(tool_name, str) or tool_name not in self.allowed_tools:
+                    raise PlanError(f"Step {step_id} selected a tool outside the allowlist")
+                if not isinstance(arguments, dict):
+                    raise PlanError(f"Step {step_id} tool arguments must be an object")
+            else:
+                tool_name = None
+                arguments = {}
+            normalized.append({
+                **step,
+                "kind": kind,
+                "tool_name": tool_name,
+                "arguments": arguments,
+                "depends_on": deps,
+                "success_criteria": criteria,
+            })
+        for step in normalized:
+            deps = step["depends_on"]
             if len(set(deps)) != len(deps) or any(dep not in ids for dep in deps):
                 raise PlanError(f"Step {step['id']} has unknown or duplicate dependencies")
             if step["id"] in deps:
                 raise PlanError(f"Step {step['id']} cannot depend on itself")
-        self._assert_acyclic(steps)
+        self._assert_acyclic(normalized)
         return {
-            "goal": str(plan.get("goal") or "").strip(),
-            "steps": steps,
+            "goal": str(plan.get("goal") or "").strip()[:12000],
+            "steps": normalized,
             "execution": {},
         }
 
