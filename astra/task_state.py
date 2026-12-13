@@ -130,8 +130,8 @@ class TaskStateStore:
             row = db.execute("SELECT status FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
             if row is None:
                 raise KeyError(f"Unknown ASTRA task: {task_id}")
-            if row["status"] not in {"queued", "planning", "running"}:
-                raise ValueError(f"Task cannot be paused from status: {row['status']}")
+            if row["status"] != "running":
+                raise ValueError(f"Task can only be paused while running, current status: {row['status']}")
             db.execute(
                 "UPDATE astra_tasks SET status = ?, updated_at = ? WHERE id = ?",
                 ("paused", _now(), task_id),
