@@ -41,12 +41,15 @@ class AgentRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.fake = FakeProvider()
         self.original = router._PROVIDERS.get("openai")
+        self.original_astra = router._PROVIDERS.get("astra")
         self.original_prompts = router._PROVIDERS.get("openai+prompts.chat")
         router._PROVIDERS["openai"] = self.fake
+        router._PROVIDERS["astra"] = self.fake
         router._PROVIDERS["openai+prompts.chat"] = self.fake
 
     def tearDown(self):
         router._PROVIDERS["openai"] = self.original
+        router._PROVIDERS["astra"] = self.original_astra
         router._PROVIDERS["openai+prompts.chat"] = self.original_prompts
 
     def test_registry_and_skills(self):
@@ -282,10 +285,11 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(execute_tool("music.get_current_melody_map", {})["file"], "track.wav")
         mocked.assert_called_once()
 
-    def test_legacy_provider_path_for_agent_without_tools(self):
+    def test_astra_provider_path_for_agent_without_tools(self):
         result = router.invoke("release-marketing", "Напиши пост")
         self.assertTrue(result["ok"])
         self.assertEqual(result["answer"], "TEST_OK")
+        self.assertEqual(result["provider"], "astra")
         self.assertNotIn("tool_calls", result)
 
     def test_unknown_tool_and_agent_are_rejected(self):
