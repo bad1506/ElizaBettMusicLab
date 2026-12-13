@@ -44,7 +44,12 @@ class PersistentOrchestrator:
             plan = self.planner.plan(goal)
         except Exception as exc:
             self.state.update(task.id, status="failed", error=str(exc)[:1000])
-            raise
+            self.state.record_event(
+                task.id,
+                "task.planning_failed",
+                {"error_type": type(exc).__name__},
+            )
+            return self.state.get(task.id)
         self.state.update(task.id, status="running", plan=plan)
         return self.run(task.id)
 
