@@ -192,3 +192,58 @@ def test_task_resume_claim_rejects_fresh_running_task(tmp_path):
     )
     with pytest.raises(ValueError, match="cannot be resumed"):
         store.claim_for_resume(task.id)
+
+def test_task_runtime_executes_only_registered_read_only_tool(tmp_path, monkeypatch):
+    from astra import runtime as runtime_module
+
+    plan = {
+        "goal": "inspect current audio",
+        "steps": [{
+            "id": "step_1",
+            "title": "Read current intelligence",
+            "instructions": "Retrieve the current user's music intelligence report",
+            "kind": "tool",
+            "tool_name": "music.get_current_intelligence_report",
+            "arguments": {},
+            "depends_on": [],
+            "success_criteria": ["A structured report is returned"],
+        }],
+    }
+    called = []
+    monkeypatch.setattr(
+        runtime_module,
+        "execute_tool",
+        lambda name, arguments: called.append((name, arguments)) or {"status": "ok", "technical": {"bpm": 120}},
+    )
+    runtime = AstraTaskRuntime(
+        state=TaskStateStore(tmp_path / "tasks.sqlite3"),
+        provider=FakeProvider(plan),
+    )
+
+    task = runtime.submit("Inspect my current audio")
+
+    assert task.status == "completed"
+    assert called == [("music.get_current_intelligence_report", {})]
+    assert task.result["step_results"]["step_1"]["result"]["technical"]["bpm"] == 120
+
+
+def test_planner_validates_tool_arguments_against_schema():
+    from agents.tools.registry import get_tool_specs
+
+    tools = get_tool_specs(["music.diagnose_vocal_in_section"])
+    planner = AdaptivePlanner(FakeProvider(), allowed_tools=tools)
+    plan = {
+        "goal": "diagnose a section",
+        "steps": [{
+            "id": "step_1",
+            "title": "Diagnose",
+            "instructions": "Analyze the section",
+            "kind": "tool",
+            "tool_name": "music.diagnose_vocal_in_section",
+            "arguments": {"section_start_sec": -2},
+            "depends_on": [],
+            "success_criteria": ["A diagnosis is returned"],
+        }],
+    }
+    with pytest.raises(PlanError, match="below its minimum"):
+        planner.validate(plan)
