@@ -20,7 +20,7 @@ class AstraAgentProvider:
 
     @staticmethod
     def _mode() -> str:
-        value = os.getenv("ASTRA_AGENT_MODE", "FAST").strip().upper()
+        value = os.getenv("ASTRA_AGENT_MODE", "DEEP").strip().upper()
         return value if value in {"FAST", "DEEP"} else "FAST"
 
     def generate(self, *, system: str, messages: list[dict[str, Any]]) -> str:
