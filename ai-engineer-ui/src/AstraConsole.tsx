@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Activity, AlertCircle, CheckCircle2, Clock3, LoaderCircle, Pause, Play, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import "./AstraConsole.css";
 
@@ -25,10 +25,12 @@ type RuntimeStatus = {
 type TaskEvent = { id: number; event: string; details: Record<string, unknown>; created_at: string };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API}${path}`, {
     ...init,
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    headers,
   });
   const raw = await response.text();
   let data: any = {};
@@ -104,7 +106,7 @@ export default function AstraConsole() {
     return () => window.clearInterval(timer);
   }, [tasks, selectedId, refresh, loadEvents]);
 
-  async function createTask(event: React.FormEvent) {
+  async function createTask(event: FormEvent) {
     event.preventDefault();
     if (!goal.trim() || creating) return;
     setCreating(true); setError(""); setNotice("");
