@@ -125,3 +125,49 @@ def test_astra_api_exposes_authenticated_task_routes():
         "/astra/tasks/{task_id}/pause",
         "/astra/tasks/{task_id}/resume",
     }.issubset(paths)
+
+def test_orchestrator_pauses_at_checkpoint_and_resumes(tmp_path):
+    plan = {
+        "goal": "pause and resume",
+        "steps": [
+            {
+                "id": "step_1",
+                "title": "First",
+                "instructions": "First step",
+                "kind": "reasoning",
+                "depends_on": [],
+                "success_criteria": ["done"],
+            },
+            {
+                "id": "step_2",
+                "title": "Second",
+                "instructions": "Second step",
+                "kind": "reasoning",
+                "depends_on": ["step_1"],
+                "success_criteria": ["done"],
+            },
+        ],
+    }
+    state = TaskStateStore(tmp_path / "tasks.sqlite3")
+    planner = AdaptivePlanner(FakeProvider(plan))
+    executed = []
+
+    def executor(step, task):
+        executed.append(step["id"])
+        if step["id"] == "step_1":
+            state.update(task.id, status="paused")
+        return {"ok": True}
+
+    runner = PersistentOrchestrator(
+        state=state,
+        planner=planner,
+        executor=executor,
+        verifier=lambda step, output: output.get("ok") is True,
+    )
+    paused = runner.submit("Pause safely")
+    assert paused.status == "paused"
+    assert executed == ["step_1"]
+
+    completed = runner.resume(paused.id)
+    assert completed.status == "completed"
+    assert executed == ["step_1", "step_2"]
