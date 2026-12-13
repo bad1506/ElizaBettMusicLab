@@ -111,7 +111,7 @@ permissions. Every step needs observable success criteria."""
             if not isinstance(criteria, list) or not criteria or not all(isinstance(item, str) and item.strip() for item in criteria):
                 raise PlanError(f"Step {step_id} requires non-empty success criteria")
             kind = step.get("kind", "reasoning")
-            if kind not in {"reasoning", "tool"}:
+            if not isinstance(kind, str) or kind not in {"reasoning", "tool"}:
                 raise PlanError(f"Step {step_id} has an unsupported kind")
             tool_name = step.get("tool_name")
             arguments = step.get("arguments", {})
@@ -151,6 +151,7 @@ permissions. Every step needs observable success criteria."""
             if step["id"] in deps:
                 raise PlanError(f"Step {step['id']} cannot depend on itself")
         self._assert_acyclic(normalized)
+        normalized = self._topological_order(normalized)
         goal = plan.get("goal")
         if not isinstance(goal, str) or not goal.strip():
             raise PlanError("Plan goal must not be empty")
@@ -160,6 +161,26 @@ permissions. Every step needs observable success criteria."""
             "execution": {},
         }
 
+
+
+    @staticmethod
+    def _topological_order(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        remaining = {step["id"]: step for step in steps}
+        completed: set[str] = set()
+        ordered: list[dict[str, Any]] = []
+        while remaining:
+            ready = [
+                step for step in steps
+                if step["id"] in remaining
+                and set(step.get("depends_on", [])) <= completed
+            ]
+            if not ready:
+                raise PlanError("Plan cannot be ordered by dependencies")
+            for step in ready:
+                ordered.append(step)
+                completed.add(step["id"])
+                remaining.pop(step["id"])
+        return ordered
 
     @classmethod
     def _validate_arguments(cls, schema: dict[str, Any], value: Any, path: str) -> None:
