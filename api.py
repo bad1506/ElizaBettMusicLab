@@ -11,9 +11,11 @@ from agents.router import AgentError, invoke as invoke_agent, list_agents
 from agents.tools import execute_tool, list_tools
 from agents.tools.base import ToolError
 import security
+from astra.api import router as astra_router
 
 # The web application is the primary client. Telegram remains optional.
 chat_api.register(app)
+app.include_router(astra_router)
 yandex_public.register_yandex_chart(app)
 
 SESSION_COOKIE = "sona_session"
