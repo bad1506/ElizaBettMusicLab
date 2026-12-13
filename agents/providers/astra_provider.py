@@ -28,6 +28,7 @@ class AstraAgentProvider:
             instructions=system,
             input=messages,
             mode=self._mode(),
+            tools=[{"type": "web_search"}],
         )
         answer = self.client.output_text(response)
         if not answer:
