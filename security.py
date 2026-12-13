@@ -68,7 +68,7 @@ def security_middleware(app):
         if request.method == "OPTIONS":
             response = await call_next(request); response.headers.setdefault("X-Content-Type-Options", "nosniff"); return response
         if path == "/sona-chat":
-            init_data = request.headers.get("X-Telegram-Init-Data", "").strip(); web_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            init_data = request.headers.get("X-Telegram-Init-Data", "").strip(); web_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip() or request.cookies.get("sona_session", "").strip()
             if not init_data and not web_token:
                 allow_local = os.getenv("ALLOW_LOCAL_UNAUTH", "false").lower() == "true"
                 if not (allow_local and is_local_request(request)):
