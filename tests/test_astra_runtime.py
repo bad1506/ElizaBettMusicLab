@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from astra.orchestrator import PersistentOrchestrator
+from astra.planner import AdaptivePlanner, PlanError
+from astra.runtime import AstraTaskRuntime, user_task_store
+from astra.task_state import TaskStateStore
+
+
+class FakeProvider:
+    def __init__(self, plan=None, outputs=None):
+        self.plan = plan or {
+            "goal": "test goal",
+            "steps": [{
+                "id": "step_1",
+                "title": "Draft",
+                "instructions": "Produce a concise draft",
+                "kind": "reasoning",
+                "depends_on": [],
+                "success_criteria": ["A non-empty draft exists"],
+            }],
+        }
+        self.outputs = list(outputs or ["Draft complete"])
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if len(self.calls) == 1:
+            return {"output_text": json.dumps(self.plan)}
+        return {"output_text": self.outputs.pop(0)}
+
+    @staticmethod
+    def output_text(response):
+        return response.get("output_text", "")
+
+
+def test_task_store_lists_recent_and_filters_status(tmp_path):
+    store = TaskStateStore(tmp_path / "tasks.sqlite3")
+    first = store.create("first")
+    store.update(first.id, status="completed")
+    second = store.create("second")
+    store.update(second.id, status="failed")
+
+    assert [item.id for item in store.list_recent(limit=10)] == [second.id, first.id]
+    assert [item.id for item in store.list_recent(status="completed")] == [first.id]
+
+
+def test_task_store_path_is_separate_per_user(tmp_path):
+    first = user_task_store(tmp_path / "user-a")
+    second = user_task_store(tmp_path / "user-b")
+    a = first.create("private A")
+    b = second.create("private B")
+
+    assert first.get(a.id).goal == "private A"
+    assert second.get(b.id).goal == "private B"
+    with pytest.raises(KeyError):
+        second.get(a.id)
+
+
+def test_task_runtime_plans_executes_and_persists(tmp_path):
+    provider = FakeProvider()
+    state = TaskStateStore(tmp_path / "tasks.sqlite3")
+    runtime = AstraTaskRuntime(state=state, provider=provider)
+
+    task = runtime.submit("Create a draft")
+
+    assert task.status == "completed"
+    assert task.result["completed_steps"] == ["step_1"]
+    assert task.result["step_results"]["step_1"]["output"] == "Draft complete"
+    assert len(provider.calls) == 2
+
+
+def test_planner_rejects_tool_outside_allowlist():
+    plan = {
+        "goal": "bad plan",
+        "steps": [{
+            "id": "step_1",
+            "title": "Run a command",
+            "instructions": "Run arbitrary shell",
+            "kind": "tool",
+            "tool_name": "shell.exec",
+            "arguments": {"command": "id"},
+            "depends_on": [],
+            "success_criteria": ["command ran"],
+        }],
+    }
+    with pytest.raises(PlanError, match="outside the allowlist"):
+        AdaptivePlanner(FakeProvider()).validate(plan)
+
+
+def test_orchestrator_retries_executor_exception(tmp_path):
+    state = TaskStateStore(tmp_path / "tasks.sqlite3")
+    planner = AdaptivePlanner(FakeProvider())
+    attempts = {"count": 0}
+
+    def executor(step, task):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise TimeoutError("temporary")
+        return {"ok": True}
+
+    runner = PersistentOrchestrator(
+        state=state,
+        planner=planner,
+        executor=executor,
+        verifier=lambda step, output: output.get("ok") is True,
+        max_attempts=2,
+    )
+    result = runner.submit("Retry safely")
+
+    assert result.status == "completed"
+    assert attempts["count"] == 2
+
+
+def test_astra_api_exposes_authenticated_task_routes():
+    from astra.api import router
+
+    paths = {route.path for route in router.routes}
+    assert {
+        "/astra/tasks",
+        "/astra/tasks/{task_id}",
+        "/astra/tasks/{task_id}/resume",
+    }.issubset(paths)
