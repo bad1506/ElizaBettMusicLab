@@ -42,7 +42,7 @@ Task databases are created under the authenticated user's workspace, not in a sh
 
 The planner receives the tool catalog and may select only registered tool names. The runtime validates tool names again before execution. Current task tools are the SØNA music tools, which are read-only or deterministic local analysis helpers. Arbitrary shell, filesystem, browser, payment, account-management and publishing actions are not exposed to model-generated plans.
 
-Reasoning steps produce text output only. They do not prove that an external action occurred. A tool step is complete only after the registered handler returns a non-empty structured result. Failed execution or verification is retried within a fixed attempt limit.
+Reasoning steps produce text output only. They do not prove that an external action occurred. A tool step is complete only after the registered handler returns a non-empty structured result. Reasoning outputs receive an independent Astra verification pass against the step's observable success criteria. Failed execution or verification is retried within a fixed attempt limit.
 
 Skills and external prompt references are treated as untrusted context. They cannot grant permissions or override system policy. Private chain-of-thought is not stored; task plans, execution outputs, checkpoints and errors are stored instead.
 
