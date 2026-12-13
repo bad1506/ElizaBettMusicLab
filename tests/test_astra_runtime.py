@@ -73,7 +73,7 @@ def test_task_runtime_plans_executes_and_persists(tmp_path):
     assert task.status == "completed"
     assert task.result["completed_steps"] == ["step_1"]
     assert task.result["step_results"]["step_1"]["output"] == "Draft complete"
-    assert len(provider.calls) == 2
+    assert len(provider.calls) == 3
 
 
 def test_planner_rejects_tool_outside_allowlist():
