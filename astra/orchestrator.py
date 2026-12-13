@@ -50,17 +50,17 @@ class PersistentOrchestrator:
 
     def pause(self, task_id: str) -> TaskRecord:
         task = self.state.get(task_id)
-        if task.status not in {"queued", "planning", "running"}:
-            raise OrchestrationError(f"Task cannot be paused from status: {task.status}")
-        return self.state.update(task_id, status="paused")
+        try:
+            return self.state.pause_if_active(task_id)
+        except ValueError as exc:
+            raise OrchestrationError(str(exc)) from exc
 
     def resume(self, task_id: str) -> TaskRecord:
         task = self.state.get(task_id)
-        if task.status not in {"paused", "running", "failed"}:
-            raise OrchestrationError(f"Task cannot be resumed from status: {task.status}")
-        if not task.plan:
-            raise OrchestrationError("Task has no persisted plan")
-        self.state.update(task_id, status="running", error=None)
+        try:
+            self.state.claim_for_resume(task_id)
+        except ValueError as exc:
+            raise OrchestrationError(str(exc)) from exc
         return self.run(task_id)
 
     def run(self, task_id: str) -> TaskRecord:
