@@ -122,5 +122,6 @@ def test_astra_api_exposes_authenticated_task_routes():
     assert {
         "/astra/tasks",
         "/astra/tasks/{task_id}",
+        "/astra/tasks/{task_id}/pause",
         "/astra/tasks/{task_id}/resume",
     }.issubset(paths)
