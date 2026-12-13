@@ -33,6 +33,7 @@ All `/astra/tasks` endpoints require the same authenticated session as the rest 
 - `POST /astra/tasks` with `{"goal":"..."}`: plan and execute a bounded task.
 - `GET /astra/tasks`: list recent tasks; optional `limit` and `status`.
 - `GET /astra/tasks/{task_id}`: inspect one task.
+- `POST /astra/tasks/{task_id}/pause`: request a cooperative pause at the next step boundary.
 - `POST /astra/tasks/{task_id}/resume`: resume a paused, failed or interrupted task from its saved plan and checkpoints.
 
 Task databases are created under the authenticated user's workspace, not in a shared global database. The workspace storage backend is responsible for persistence and synchronization.
