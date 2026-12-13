@@ -102,9 +102,19 @@ class PersistentOrchestrator:
                         plan = dict(self.state.get(task_id).plan)
                         plan["execution"] = execution
                         self.state.update(task_id, plan=plan)
+                        self.state.record_event(
+                            task_id,
+                            "step.completed",
+                            {"step_id": step_id, "attempt": attempt, "kind": step.get("kind", "reasoning")},
+                        )
                         break
                     except Exception as exc:
                         last_error = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        self.state.record_event(
+                            task_id,
+                            "step.retry",
+                            {"step_id": step_id, "attempt": attempt, "error_type": type(exc).__name__},
+                        )
                 else:
                     execution[step_id] = {
                         "status": "failed",
@@ -114,6 +124,11 @@ class PersistentOrchestrator:
                     plan = dict(self.state.get(task_id).plan)
                     plan["execution"] = execution
                     self.state.update(task_id, plan=plan, status="failed", error=last_error)
+                    self.state.record_event(
+                        task_id,
+                        "step.failed",
+                        {"step_id": step_id, "attempts": self.max_attempts},
+                    )
                     return self.state.get(task_id)
 
             final = {
