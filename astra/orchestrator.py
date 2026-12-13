@@ -81,10 +81,12 @@ class PersistentOrchestrator:
                 latest = self.state.get(task_id)
                 last_error: str | None = None
                 for attempt in range(1, self.max_attempts + 1):
-                    output = self.executor(step, latest)
-                    if not isinstance(output, dict):
-                        raise OrchestrationError("Step executor must return an object")
-                    if self.verifier(step, output):
+                    try:
+                        output = self.executor(step, latest)
+                        if not isinstance(output, dict):
+                            raise OrchestrationError("Step executor must return an object")
+                        if not self.verifier(step, output):
+                            raise OrchestrationError("Step output did not satisfy success criteria")
                         execution[step_id] = {
                             "status": "completed",
                             "attempts": attempt,
@@ -94,7 +96,8 @@ class PersistentOrchestrator:
                         plan["execution"] = execution
                         self.state.update(task_id, plan=plan)
                         break
-                    last_error = "Step output did not satisfy success criteria"
+                    except Exception as exc:
+                        last_error = f"{type(exc).__name__}: {str(exc)[:300]}"
                 else:
                     execution[step_id] = {
                         "status": "failed",
