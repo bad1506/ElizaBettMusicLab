@@ -166,4 +166,9 @@ class PersistentOrchestrator:
                 plan={**current.plan, "execution": execution},
                 error=str(exc)[:1000],
             )
-            raise
+            self.state.record_event(
+                task_id,
+                "task.execution_failed",
+                {"error_type": type(exc).__name__},
+            )
+            return self.state.get(task_id)
