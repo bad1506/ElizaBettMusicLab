@@ -28,6 +28,8 @@ The persistent-reasoning API method is implemented separately and is not yet use
 
 ## Task API
 
+- `GET /astra/status`: inspect the configured model, reasoning mode, API-key presence and available task tools without exposing the credential.
+
 All `/astra/tasks` endpoints require the same authenticated session as the rest of the private API.
 
 - `POST /astra/tasks` with `{"goal":"..."}`: plan and execute a bounded task.
