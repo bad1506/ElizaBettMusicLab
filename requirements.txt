@@ -12,5 +12,6 @@ boto3
 fastapi
 uvicorn
 python-multipart
+PyYAML>=6,<7
 
 demucs
