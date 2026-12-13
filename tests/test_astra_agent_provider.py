@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from agents.providers.astra_provider import AstraAgentProvider
 
 
@@ -68,7 +70,7 @@ def test_astra_provider_executes_allowlisted_tool_and_continues():
 
 def test_astra_provider_rejects_tool_rounds_outside_bounds():
     provider = AstraAgentProvider()
-    with __import__("pytest").raises(ValueError, match="tool round"):
+    with pytest.raises(ValueError, match="tool round"):
         provider.generate_with_tools(
             system="system",
             messages=[],
