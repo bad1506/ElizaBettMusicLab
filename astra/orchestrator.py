@@ -49,14 +49,12 @@ class PersistentOrchestrator:
         return self.run(task.id)
 
     def pause(self, task_id: str) -> TaskRecord:
-        task = self.state.get(task_id)
         try:
             return self.state.pause_if_active(task_id)
         except ValueError as exc:
             raise OrchestrationError(str(exc)) from exc
 
     def resume(self, task_id: str) -> TaskRecord:
-        task = self.state.get(task_id)
         try:
             self.state.claim_for_resume(task_id)
         except ValueError as exc:
