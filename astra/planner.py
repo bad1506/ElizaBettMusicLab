@@ -120,11 +120,24 @@ permissions. Every step needs observable success criteria."""
                     raise PlanError(f"Step {step_id} selected a tool outside the allowlist")
                 if not isinstance(arguments, dict):
                     raise PlanError(f"Step {step_id} tool arguments must be an object")
+                if len(json.dumps(arguments, ensure_ascii=False, default=str)) > 16000:
+                    raise PlanError(f"Step {step_id} tool arguments are too large")
+                self._validate_arguments(
+                    self.allowed_tools[tool_name].get("parameters") or {},
+                    arguments,
+                    f"Step {step_id} arguments",
+                )
             else:
                 tool_name = None
                 arguments = {}
+            if len(deps) > self.max_steps:
+                raise PlanError(f"Step {step_id} has too many dependencies")
+            if len(criteria) > 8 or any(len(item) > 500 for item in criteria):
+                raise PlanError(f"Step {step_id} success criteria exceed limits")
             normalized.append({
-                **step,
+                "id": step_id,
+                "title": step["title"],
+                "instructions": step["instructions"],
                 "kind": kind,
                 "tool_name": tool_name,
                 "arguments": arguments,
@@ -138,11 +151,61 @@ permissions. Every step needs observable success criteria."""
             if step["id"] in deps:
                 raise PlanError(f"Step {step['id']} cannot depend on itself")
         self._assert_acyclic(normalized)
+        goal = plan.get("goal")
+        if not isinstance(goal, str) or not goal.strip():
+            raise PlanError("Plan goal must not be empty")
         return {
-            "goal": str(plan.get("goal") or "").strip()[:12000],
+            "goal": goal.strip()[:12000],
             "steps": normalized,
             "execution": {},
         }
+
+
+    @classmethod
+    def _validate_arguments(cls, schema: dict[str, Any], value: Any, path: str) -> None:
+        expected = schema.get("type")
+        type_checks = {
+            "object": lambda item: isinstance(item, dict),
+            "array": lambda item: isinstance(item, list),
+            "string": lambda item: isinstance(item, str),
+            "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
+            "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
+            "boolean": lambda item: isinstance(item, bool),
+        }
+        check = type_checks.get(expected)
+        if check and not check(value):
+            raise PlanError(f"{path} must be {expected}")
+        if "enum" in schema and value not in schema["enum"]:
+            raise PlanError(f"{path} is not an allowed value")
+        if expected == "object":
+            properties = schema.get("properties") or {}
+            required = schema.get("required") or []
+            missing = [key for key in required if key not in value]
+            if missing:
+                raise PlanError(f"{path} is missing required fields: {', '.join(missing)}")
+            if schema.get("additionalProperties") is False:
+                unknown = set(value) - set(properties)
+                if unknown:
+                    raise PlanError(f"{path} contains unsupported fields: {', '.join(sorted(unknown))}")
+            for key, item in value.items():
+                if key in properties:
+                    cls._validate_arguments(properties[key], item, f"{path}.{key}")
+        elif expected == "array":
+            if "items" in schema:
+                for index, item in enumerate(value):
+                    cls._validate_arguments(schema["items"], item, f"{path}[{index}]")
+        elif expected == "string":
+            if len(value) < schema.get("minLength", 0):
+                raise PlanError(f"{path} is too short")
+            if len(value) > schema.get("maxLength", 100000):
+                raise PlanError(f"{path} is too long")
+        elif expected in {"number", "integer"}:
+            if "minimum" in schema and value < schema["minimum"]:
+                raise PlanError(f"{path} is below its minimum")
+            if "maximum" in schema and value > schema["maximum"]:
+                raise PlanError(f"{path} exceeds its maximum")
+            if "exclusiveMinimum" in schema and value <= schema["exclusiveMinimum"]:
+                raise PlanError(f"{path} is below its exclusive minimum")
 
     @staticmethod
     def _assert_acyclic(steps: list[dict[str, Any]]) -> None:
