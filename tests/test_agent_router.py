@@ -28,8 +28,8 @@ def test_unknown_agent_is_rejected():
         router.invoke("does-not-exist", "hello")
 
 
-def test_invoke_uses_existing_openai_provider(monkeypatch):
-    monkeypatch.setitem(router._PROVIDERS, "openai", FakeProvider())
+def test_invoke_uses_astra_provider(monkeypatch):
+    monkeypatch.setitem(router._PROVIDERS, "astra", FakeProvider())
 
     result = router.invoke(
         "songwriter",
@@ -41,5 +41,5 @@ def test_invoke_uses_existing_openai_provider(monkeypatch):
 
     assert result["ok"] is True
     assert result["answer"] == "Тестовый ответ SØNA"
-    assert result["provider"] == "openai"
+    assert result["provider"] == "astra"
     assert result["skill"] == "songwriter"

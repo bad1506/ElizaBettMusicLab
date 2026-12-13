@@ -78,5 +78,8 @@ jobs:
           missing = sorted(required - actual)
           if missing:
               raise SystemExit(f"Missing API routes: {missing}")
-          print(f"Validated {len(routes)} FastAPI route declarations; public SØNA chat is provided by /sona-chat")
+          api_entry = Path("api.py").read_text(encoding="utf-8")
+          if "from astra.api import router as astra_router" not in api_entry or "app.include_router(astra_router)" not in api_entry:
+              raise SystemExit("ASTRA task router is not mounted in the API entrypoint")
+          print(f"Validated {len(routes)} FastAPI route declarations and ASTRA API mounting; public SØNA chat is provided by /sona-chat")
           PY

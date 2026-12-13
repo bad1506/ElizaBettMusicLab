@@ -13,6 +13,14 @@ services:
         value: cpu
       - key: SONA_DATA_DIR
         value: /var/data/sona
+      - key: ASTRA_MODEL
+        value: gpt-6.3-astra
+      - key: ASTRA_AGENT_MODE
+        value: DEEP
+      - key: ASTRA_REASONING_EFFORT
+        value: xhigh
+      - key: OPENAI_API_KEY
+        sync: false
     disk:
       name: sona-data
       mountPath: /var/data

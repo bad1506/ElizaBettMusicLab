@@ -68,7 +68,7 @@ def security_middleware(app):
         if request.method == "OPTIONS":
             response = await call_next(request); response.headers.setdefault("X-Content-Type-Options", "nosniff"); return response
         if path == "/sona-chat":
-            init_data = request.headers.get("X-Telegram-Init-Data", "").strip(); web_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            init_data = request.headers.get("X-Telegram-Init-Data", "").strip(); web_token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip() or request.cookies.get("sona_session", "").strip()
             if not init_data and not web_token:
                 allow_local = os.getenv("ALLOW_LOCAL_UNAUTH", "false").lower() == "true"
                 if not (allow_local and is_local_request(request)):
@@ -95,7 +95,7 @@ def security_middleware(app):
                 if not user: return JSONResponse({"detail": "Invalid or expired account session"}, status_code=401)
                 token = CURRENT_USER.set({"id": user["id"], "first_name": user["name"], "last_name": "", "username": user["email"]})
             else: token = CURRENT_USER.set({"id": "local", "first_name": "Local"})
-            uid = current_user_id(); limit = 10 if path in {"/upload", "/reference"} else 6 if path in {"/master", "/stems", "/production/run"} else 30 if path.startswith("/songwriter") or path == "/chat" else 120
+            uid = current_user_id(); limit = 10 if path in {"/upload", "/reference"} else 4 if path == "/astra/tasks" else 12 if path.startswith("/astra/tasks/") else 6 if path in {"/master", "/stems", "/production/run"} else 30 if path.startswith("/songwriter") or path == "/chat" else 120
             if not _rate_limit(f"{uid}:{path}", limit):
                 if token: CURRENT_USER.reset(token)
                 return JSONResponse({"detail": "Rate limit exceeded"}, status_code=429, headers={"Retry-After": "60"})
