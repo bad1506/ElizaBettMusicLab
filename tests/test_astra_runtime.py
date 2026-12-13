@@ -274,3 +274,20 @@ def test_planner_reorders_steps_by_dependencies():
     }
     validated = AdaptivePlanner(FakeProvider()).validate(plan)
     assert [step["id"] for step in validated["steps"]] == ["step_1", "step_2"]
+
+def test_task_runtime_records_audit_events(tmp_path):
+    provider = FakeProvider(outputs=[
+        "Draft complete",
+        '{"passed": true, "reason": "The draft is present."}',
+    ])
+    state = TaskStateStore(tmp_path / "tasks.sqlite3")
+    runtime = AstraTaskRuntime(state=state, provider=provider)
+
+    task = runtime.submit("Create a draft")
+    events = state.list_events(task.id)
+
+    names = [event["event"] for event in events]
+    assert names[0] == "task.created"
+    assert "task.step_selected" in names
+    assert "step.completed" in names
+    assert names[-1] == "task.status_changed"
