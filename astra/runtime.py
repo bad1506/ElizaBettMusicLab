@@ -44,6 +44,9 @@ class AstraTaskRuntime:
     def submit(self, goal: str) -> TaskRecord:
         return self.orchestrator.submit(goal)
 
+    def pause(self, task_id: str) -> TaskRecord:
+        return self.orchestrator.pause(task_id)
+
     def resume(self, task_id: str) -> TaskRecord:
         return self.orchestrator.resume(task_id)
 
