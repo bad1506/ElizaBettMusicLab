@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -27,7 +27,7 @@ class TaskRecord:
 
 
 class TaskStateStore:
-    """SQLite-backed durable task state with atomic updates."""
+    """SQLite task state. Deployments should pass a per-user durable path."""
 
     STATUSES = {"queued", "planning", "running", "paused", "completed", "failed"}
 
@@ -51,12 +51,14 @@ class TaskStateStore:
                 """
             )
             db.execute("CREATE INDEX IF NOT EXISTS idx_astra_tasks_status ON astra_tasks(status)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_astra_tasks_updated ON astra_tasks(updated_at DESC)")
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.database, timeout=30)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=30000")
         return db
 
     def create(self, goal: str) -> TaskRecord:
@@ -90,6 +92,23 @@ class TaskStateStore:
             raise KeyError(f"Unknown ASTRA task: {task_id}")
         return self._from_row(row)
 
+    def list_recent(self, *, limit: int = 20, status: str | None = None) -> list[TaskRecord]:
+        limit = max(1, min(int(limit), 100))
+        if status is not None and status not in self.STATUSES:
+            raise ValueError("Invalid task status")
+        with self._connect() as db:
+            if status:
+                rows = db.execute(
+                    "SELECT * FROM astra_tasks WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM astra_tasks ORDER BY updated_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._from_row(row) for row in rows]
+
     def update(self, task_id: str, **changes: Any) -> TaskRecord:
         allowed = {"status", "plan", "current_step", "result", "error"}
         unknown = set(changes) - allowed
@@ -100,14 +119,12 @@ class TaskStateStore:
         columns: dict[str, Any] = {}
         for key, value in changes.items():
             if key == "plan":
-                columns["plan_json"] = json.dumps(value, ensure_ascii=False)
+                columns["plan_json"] = json.dumps(value, ensure_ascii=False, default=str)
             elif key == "result":
-                columns["result_json"] = None if value is None else json.dumps(value, ensure_ascii=False)
+                columns["result_json"] = None if value is None else json.dumps(value, ensure_ascii=False, default=str)
             else:
                 columns[key] = value
         columns["updated_at"] = _now()
-        if not columns:
-            return self.get(task_id)
         assignments = ", ".join(f"{key} = ?" for key in columns)
         with self._connect() as db:
             cursor = db.execute(
