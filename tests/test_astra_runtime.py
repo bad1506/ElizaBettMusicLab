@@ -61,7 +61,10 @@ def test_task_store_path_is_separate_per_user(tmp_path):
 
 
 def test_task_runtime_plans_executes_and_persists(tmp_path):
-    provider = FakeProvider()
+    provider = FakeProvider(outputs=[
+        "Draft complete",
+        '{"passed": true, "reason": "The draft is present."}',
+    ])
     state = TaskStateStore(tmp_path / "tasks.sqlite3")
     runtime = AstraTaskRuntime(state=state, provider=provider)
 
@@ -247,3 +250,26 @@ def test_planner_validates_tool_arguments_against_schema():
     }
     with pytest.raises(PlanError, match="below its minimum"):
         planner.validate(plan)
+
+def test_planner_reorders_steps_by_dependencies():
+    plan = {
+        "goal": "ordered plan",
+        "steps": [
+            {
+                "id": "step_2",
+                "title": "Second",
+                "instructions": "Do second",
+                "depends_on": ["step_1"],
+                "success_criteria": ["second is complete"],
+            },
+            {
+                "id": "step_1",
+                "title": "First",
+                "instructions": "Do first",
+                "depends_on": [],
+                "success_criteria": ["first is complete"],
+            },
+        ],
+    }
+    validated = AdaptivePlanner(FakeProvider()).validate(plan)
+    assert [step["id"] for step in validated["steps"]] == ["step_1", "step_2"]
