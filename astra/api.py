@@ -60,6 +60,17 @@ def get_task(task_id: str):
         raise HTTPException(404, "ASTRA task not found") from exc
 
 
+@router.post("/tasks/{task_id}/pause")
+def pause_task(task_id: str):
+    try:
+        task = _runtime().pause(task_id)
+        return {"ok": True, "task": _public_task(task)}
+    except KeyError as exc:
+        raise HTTPException(404, "ASTRA task not found") from exc
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @router.post("/tasks/{task_id}/resume")
 def resume_task(task_id: str):
     try:
