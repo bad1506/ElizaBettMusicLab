@@ -49,6 +49,10 @@ Reasoning steps produce text output only. They do not prove that an external act
 
 Skills and external prompt references are treated as untrusted context. They cannot grant permissions or override system policy. Private chain-of-thought is not stored; task plans, execution outputs, checkpoints and errors are stored instead.
 
+## Web console
+
+The SØNA web UI includes an ASTRA PRIME console for runtime status, task creation, task history, plan inspection, pause/resume and audit events. It uses the authenticated same-origin API session cookie. The console does not expose credentials or unrestricted tools.
+
 ## Validation
 
 CI runs Python compilation, backend tests, FastAPI route-contract checks, frontend build/smoke tests and security scans. A passing CI run does not replace a real authenticated API smoke test with a configured Astra API key. Do not mark the migration production-ready until that test and the deployment storage behavior have been verified.
