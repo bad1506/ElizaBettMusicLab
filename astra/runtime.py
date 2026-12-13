@@ -56,6 +56,9 @@ class AstraTaskRuntime:
     def list_recent(self, *, limit: int = 20, status: str | None = None) -> list[TaskRecord]:
         return self.state.list_recent(limit=limit, status=status)
 
+    def list_events(self, task_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        return self.state.list_events(task_id, limit=limit)
+
     def _execute_step(self, step: dict[str, Any], task: TaskRecord) -> dict[str, Any]:
         if step.get("kind") == "tool":
             name = step.get("tool_name")
