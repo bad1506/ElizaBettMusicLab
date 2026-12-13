@@ -9,6 +9,9 @@ from pydantic import BaseModel, Field
 
 import security
 from .runtime import AstraTaskRuntime, user_task_store
+from .provider import AstraProvider
+from agents.tools.registry import list_tools
+import os
 from .task_state import TaskRecord
 
 
@@ -27,6 +30,23 @@ def _runtime() -> AstraTaskRuntime:
 
 def _public_task(task: TaskRecord) -> dict[str, Any]:
     return asdict(task)
+
+
+@router.get("/status")
+def astra_status():
+    provider = AstraProvider()
+    mode = os.getenv("ASTRA_AGENT_MODE", "DEEP").strip().upper()
+    if mode not in {"FAST", "DEEP"}:
+        mode = "FAST"
+    return {
+        "ok": True,
+        "model": provider.model,
+        "mode": mode,
+        "reasoning_effort": os.getenv("ASTRA_REASONING_EFFORT", "xhigh") if mode == "DEEP" else None,
+        "api_key_configured": bool(provider.api_key),
+        "task_storage": "per_user_workspace",
+        "available_task_tools": [item["name"] for item in list_tools()],
+    }
 
 
 @router.post("/tasks")
