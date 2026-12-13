@@ -123,6 +123,7 @@ def test_astra_api_exposes_authenticated_task_routes():
 
     paths = {route.path for route in router.routes}
     assert {
+        "/astra/status",
         "/astra/tasks",
         "/astra/tasks/{task_id}",
         "/astra/tasks/{task_id}/events",
