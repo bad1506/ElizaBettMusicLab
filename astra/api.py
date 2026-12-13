@@ -52,6 +52,16 @@ def list_tasks(
         raise HTTPException(422, str(exc)) from exc
 
 
+@router.get("/tasks/{task_id}/events")
+def get_task_events(task_id: str, limit: int = Query(default=100, ge=1, le=500)):
+    try:
+        runtime = _runtime()
+        runtime.get(task_id)
+        return {"ok": True, "events": runtime.state.list_events(task_id, limit=limit)}
+    except KeyError as exc:
+        raise HTTPException(404, "ASTRA task not found") from exc
+
+
 @router.get("/tasks/{task_id}")
 def get_task(task_id: str):
     try:
