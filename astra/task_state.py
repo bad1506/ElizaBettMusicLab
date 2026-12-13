@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import contextmanager
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -122,6 +122,50 @@ class TaskStateStore:
                     (limit,),
                 ).fetchall()
         return [self._from_row(row) for row in rows]
+
+
+    def pause_if_active(self, task_id: str) -> TaskRecord:
+        with self._session() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT status FROM astra_tasks WHERE id = ?", (task_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown ASTRA task: {task_id}")
+            if row["status"] not in {"queued", "planning", "running"}:
+                raise ValueError(f"Task cannot be paused from status: {row['status']}")
+            db.execute(
+                "UPDATE astra_tasks SET status = ?, updated_at = ? WHERE id = ?",
+                ("paused", _now(), task_id),
+            )
+        return self.get(task_id)
+
+    def claim_for_resume(self, task_id: str, *, stale_after_seconds: int = 900) -> TaskRecord:
+        stale_after_seconds = max(60, min(int(stale_after_seconds), 86400))
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
+        with self._session() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT status, plan_json, updated_at FROM astra_tasks WHERE id = ?",
+                (task_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown ASTRA task: {task_id}")
+            if not json.loads(row["plan_json"] or "{}").get("steps"):
+                raise ValueError("Task has no persisted plan")
+            status = row["status"]
+            resumable = status in {"paused", "failed"}
+            if status in {"queued", "planning", "running"}:
+                try:
+                    updated = datetime.fromisoformat(row["updated_at"])
+                    resumable = updated < cutoff
+                except (TypeError, ValueError):
+                    resumable = False
+            if not resumable:
+                raise ValueError(f"Task cannot be resumed from status: {status}")
+            db.execute(
+                "UPDATE astra_tasks SET status = ?, error = NULL, updated_at = ? WHERE id = ?",
+                ("running", _now(), task_id),
+            )
+        return self.get(task_id)
 
     def update(self, task_id: str, **changes: Any) -> TaskRecord:
         allowed = {"status", "plan", "current_step", "result", "error"}
