@@ -10,7 +10,7 @@ ASTRA is the orchestration layer for the existing SØNA product. The migration i
 - `sona_agents.router`: backwards-compatible facade that delegates model execution to the canonical router.
 - `astra.planner`: bounded JSON plan generation and dependency validation.
 - `astra.orchestrator`: checkpointed execution, dependency ordering, bounded retries and resume.
-- `astra.task_state`: SQLite task state and append-only task event journal.
+- `astra.task_state`: SQLite task state and append-only task event journal with status, checkpoint, pause/resume and step-attempt metadata.
 - `astra.runtime`: task executor limited to reasoning steps and registered read-only SØNA tools.
 - `astra.api`: authenticated task endpoints.
 
