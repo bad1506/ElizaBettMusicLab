@@ -60,7 +60,10 @@ class AgentRouter:
                 "assistant",
             )
 
-        prompt_hits = search_prompts(request.message, limit=2)
+        try:
+            prompt_hits = search_prompts(request.message, limit=2)
+        except Exception:
+            prompt_hits = []
         prompt_refs = [
             {
                 "id": str(item.get("id") or ""),
@@ -87,7 +90,14 @@ class AgentRouter:
             result = invoke_agent(
                 agent_name,
                 request.message,
-                history=request.history,
+                history=[
+                    {
+                        "role": item.get("role"),
+                        "text": str(item.get("text") or item.get("content") or "")[:12000],
+                    }
+                    for item in request.history[-20:]
+                    if isinstance(item, dict)
+                ],
                 context=context,
                 user_id=security.current_user_id(),
                 skill_override=skill_name,
