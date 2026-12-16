@@ -9,8 +9,8 @@
 <section id="letters" class="section reveal"><div class="eyebrow">Letters to the future</div><h2>Письма, которые подождут</h2><div class="panel"><div class="form"><input id="letterTitle" placeholder="Тема письма"><input id="unlockDate" type="date" aria-label="Дата, когда открыть письмо"><textarea id="letterBody" class="wide" rows="5" placeholder="Напиши Эмилии несколько строк..."></textarea><button class="btn primary" id="saveLetter">Сохранить письмо</button></div><p class="hint">Дата открытия пока служит напоминанием в интерфейсе, автоматическая доставка письма в будущем не включена.</p></div><div id="lettersList"></div></section>
 <footer class="footer">MADE WITH LOVE · EMILIA MEMORY BOX</footer></main>
 <script>
-const SUPABASE_URL='https://yxuhuvtuljsjbaxtaztu.supabase.co';
-const SUPABASE_KEY='sb_publishable_uCfFywPrcMpkLnx06iwEBA_6Z1353rV';
+const SUPABASE_URL='https://bdotevlooypcswucgswy.supabase.co';
+const SUPABASE_KEY='sb_publishable_fuSeYdYsaGgyi3TYEfP9Xw_x7YBXQgF';
 const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
 const $=id=>document.getElementById(id);let currentUser=null,currentFamilyId=null,memories=[],letters=[];
 function openAuth(){ $('account').classList.remove('hidden'); document.body.style.overflow='hidden'; }function closeAuth(){ $('account').classList.add('hidden'); document.body.style.overflow=''; }$('openAuth').onclick=e=>{e.preventDefault();openAuth()};$('closeAuth').onclick=closeAuth;$('account').addEventListener('click',e=>{if(e.target===$('account'))closeAuth()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAuth()});function status(msg,kind=''){const el=$('status');el.textContent=msg;el.className='status '+kind}
